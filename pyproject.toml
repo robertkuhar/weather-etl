@@ -7,7 +7,9 @@ authors = [
     { name = "Robert Kuhar", email = "robertkuhar@gmail.com" }
 ]
 requires-python = ">=3.15"
-dependencies = []
+dependencies = [
+    "httpx>=0.29.0",
+]
 
 [project.scripts]
 weather-etl = "weather_etl:main"
