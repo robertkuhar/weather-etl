@@ -9,6 +9,12 @@ code; Claude explains, reviews, and suggests.
 
 **First station:** `KELN`: Ellensburg Bowers Field (reports hourly at :53).
 
+## Status
+
+- **Done:** M0 (repo, tests, CI), M1 (API explored; a week of KELN data saved as a test fixture)
+- **Target for Monday 2026-12-21:** M2, M3, M5 (with M4 folded in), M6, M7
+- **After that:** M8 and the stretch ideas
+
 ---
 
 ## Design decisions (settled up front)
@@ -18,14 +24,14 @@ code; Claude explains, reviews, and suggests.
 | Shape | One package, one CLI (`weather-etl`) with subcommands | Shared config/DB/logging; each stage re-runnable on its own |
 | Layers | Postgres schemas `bronze`, `silver`, `gold` in one database | Same mental model as Snowflake/Databricks |
 | Bronze | Append-only raw JSON (`JSONB`) + request metadata | Replay transforms without re-fetching |
-| Silver | One row per (location, observed_at, source), metric units | Clean, deduplicated, typed |
+| Silver | One row per (location, observed_at, source); source units, unit in column names | Clean, deduplicated, typed |
 | Gold | Aggregates (hourly/daily), views first, tables when needed | Cheap to change early on |
 | Time | Always `timestamptz`, stored in UTC | No time-zone bugs |
 | Locations | `silver.location` carries lat/lon from day one | Makes the later move to lat/lon-based sources additive, not a rewrite |
 | Sources | Each source implements a common interface (`fetch`, `parse`) | Not bound to one provider |
 | Migrations | Alembic, migrations written as SQL via `op.execute` | Versioned, reviewable schema evolution |
 
-**Stack:** Python 3.12+, uv, httpx, psycopg 3, Alembic, pydantic, typer, pytest, ruff.
+**Stack:** Python 3.15, uv, httpx, psycopg 3, Alembic, pydantic, typer, pytest, ruff.
 
 ---
 
@@ -40,10 +46,10 @@ Each milestone = one branch + one PR into `main`. Each lists the Python ideas it
 - **Learn:** packaging, virtual envs, `src` layout, entry points (`[project.scripts]`)
 
 ### M1: Explore the source in a REPL
-- Fetch `https://aviationweather.gov/api/data/metar?ids=KELN&format=json&hours=3` with httpx
+- Fetch `https://aviationweather.gov/api/data/metar?ids=KELN&format=json&hours=168` with httpx
 - Inspect the JSON: which fields, types, units, what's missing when wind is calm, etc.
 - Save a real response as `tests/fixtures/metar_keln.json`
-- Also look at `/api/data/stationinfo?ids=KELN`
+- Also looked at `/api/data/stationinfo?ids=KELN` (optional: adds state, country, IATA/FAA codes)
 - **Learn:** httpx, `json`, dicts/lists, comprehensions, f-strings, the REPL as a tool
 
 ### M2: Postgres and the first migration
@@ -57,23 +63,26 @@ Each milestone = one branch + one PR into `main`. Each lists the Python ideas it
 - `weather-etl ingest --station KELN [--station ...]`
 - Define a `WeatherSource` `Protocol`; implement `AviationWeatherSource.fetch()`
 - Timeouts, retries with backoff, logging instead of `print`
+- `--hours N` to backfill history (the API returned a full week for KELN)
+- Several stations: KELN plus nearby airports for comparisons in gold
 - **Learn:** typer CLI, `typing.Protocol`, exceptions, `logging`, modules and imports
 
 ### M4: Locations
-- Migration 0002: `silver.location` (`id`, `icao`, `name`, `lat`, `lon`, `elevation_m`, `country`, `state`)
-- `weather-etl location add KELN` populates it from `stationinfo`
-- **Learn:** dataclasses vs. pydantic models, upserts (`ON CONFLICT`)
+- Folded into M5: every METAR already includes `lat`, `lon`, `elev` and `name`,
+  so `silver.location` is populated during the transform.
+- Optional later: `weather-etl location add` using `stationinfo` for state/country.
 
 ### M5: `transform` → silver
-- Migration 0003: `silver.observation` with unique key `(location_id, observed_at, source)`
+- Migration 0002: `silver.observation` with unique key `(location_id, observed_at, source)`
 - `AviationWeatherSource.parse()` → list of pydantic `Observation` models
-- Normalize units (knots → m/s, inHg/hPa, etc.), keep the raw METAR string
+- Migration also creates `silver.location`, populated from each METAR's `lat`/`lon`/`elev`/`name` (upsert with `ON CONFLICT`)
+- Keep source units with unit-suffixed column names (`temp_c`, `wind_speed_kt`); conversions (`temp_f`) as generated columns; keep the raw METAR string
 - Idempotent: re-running produces no duplicates; track which bronze rows were processed
 - Unit tests against the saved fixture
 - **Learn:** pydantic validation, `Optional`/`None` handling, pytest fixtures and parametrize
 
 ### M6: `aggregate` → gold
-- Migration 0004: `gold.hourly_summary` and `gold.daily_summary` views
+- Migration 0003: `gold.hourly_summary` and `gold.daily_summary` views
   (min/max/avg temp, max gust, precip, observation count)
 - `weather-etl report --station KELN --days 7` prints a table
 - **Learn:** SQL window functions and `date_trunc`, formatting output, `datetime`/`zoneinfo`
@@ -91,7 +100,5 @@ Each milestone = one branch + one PR into `main`. Each lists the Python ideas it
 - **Learn:** designing for extension, refactoring with tests as a safety net
 
 ### Stretch ideas
-- Backfill command (`--hours 72`)
 - Data-quality checks (gaps in hourly coverage, impossible values)
 - Integration tests against a throwaway Postgres (testcontainers)
-- More Kittitas County / Cascades stations
