@@ -64,14 +64,50 @@ curl -s -A "weather-etl/0.1.0 (https://github.com/robertkuhar/weather-etl)" \
 The project is built in milestones, one branch and pull request each.
 See [ROADMAP.md](ROADMAP.md) for the full plan.
 
-**Current:** M0 (repo, tests, CI) and M1 (API exploration, test fixture) are complete.
-Next is M2: Postgres and the first Alembic migration.
+**Current:** M0 (repo, tests, CI), M1 (API exploration, test fixture) and M2 (Postgres
+bootstrap, Alembic migrations, bronze schema) are complete. Next is M3: ingesting into bronze.
 
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/), which installs the right Python version and
   all dependencies (on macOS: `brew install uv`)
-- Postgres, from milestone M2 onward
+- PostgreSQL 16 (tested; uses `JSONB` and generated columns)
+
+## Database
+
+### Setup
+
+Run once, as a Postgres superuser, to create the `weather_etl` role and the `weather_etl` database:
+
+```bash
+./scripts/bootstrap_db.sh
+cp .env.example .env    # then set the password you chose in DATABASE_URL
+uv run alembic upgrade head
+```
+
+### Migrations
+
+Schema changes are [Alembic](https://alembic.sqlalchemy.org/) migrations in `migrations/versions/`,
+written as plain SQL via `op.execute`. Alembic reads the connection string from `DATABASE_URL`.
+
+```bash
+uv run alembic current                 # revision the database is at
+uv run alembic history                 # all migrations, newest first
+uv run alembic upgrade head            # apply everything pending
+uv run alembic downgrade -1            # undo the most recent migration
+```
+
+Create a new migration (revision IDs are UTC timestamps, ISO 8601 basic format):
+
+```bash
+uv run alembic revision --rev-id "$(date -u +%Y%m%dT%H%M%SZ)" -m "short description"
+```
+
+Then fill in `upgrade()` and `downgrade()`. Conventions:
+
+- One SQL statement per `op.execute` call.
+- `downgrade()` reverses `upgrade()` exactly; test both before opening a PR.
+- Never edit a migration that has been applied; add a new one.
 
 ## Build
 
