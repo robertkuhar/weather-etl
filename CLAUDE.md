@@ -71,7 +71,11 @@ uv run weather-etl       # run the CLI
 - **Sources** implement a common interface (`typing.Protocol` with `fetch` and
   `parse`) so the pipeline isn't bound to one provider. A lat/lon-based source
   (NWS or Open-Meteo) is planned later (ROADMAP M8).
-- **Migrations:** Alembic, written as SQL via `op.execute`.
+- **Migrations:** Alembic, written as SQL via `op.execute` (one statement per call).
+  Revision IDs are UTC timestamps in ISO 8601 basic format; create new ones with
+  `uv run alembic revision --rev-id "$(date -u +%Y%m%dT%H%M%SZ)" -m "description"`.
+  The database URL comes from `DATABASE_URL` (loaded from `.env` in `migrations/env.py`).
+  Never edit a migration that has been applied; add a new one.
 - **Secrets and config:** `DATABASE_URL` (and any contact details) live in
   `.env`, which is never committed.
 

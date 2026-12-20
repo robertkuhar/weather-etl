@@ -11,8 +11,9 @@ code; Claude explains, reviews, and suggests.
 
 ## Status
 
-- **Done:** M0 (repo, tests, CI), M1 (API explored; a week of KELN data saved as a test fixture)
-- **Target for Monday 2026-12-21:** M2, M3, M5 (with M4 folded in), M6, M7
+- **Done:** M0 (repo, tests, CI), M1 (API explored; a week of KELN data saved as a test fixture),
+  M2 (Postgres bootstrap, Alembic, bronze schema)
+- **Target for Monday 2026-12-21:** M3, M5 (with M4 folded in), M6, M7
 - **After that:** M8 and the stretch ideas
 
 ---
@@ -29,7 +30,7 @@ code; Claude explains, reviews, and suggests.
 | Time | Always `timestamptz`, stored in UTC | No time-zone bugs |
 | Locations | `silver.location` carries lat/lon from day one | Makes the later move to lat/lon-based sources additive, not a rewrite |
 | Sources | Each source implements a common interface (`fetch`, `parse`) | Not bound to one provider |
-| Migrations | Alembic, migrations written as SQL via `op.execute` | Versioned, reviewable schema evolution |
+| Migrations | Alembic, migrations written as SQL via `op.execute`; revision IDs are UTC timestamps (ISO 8601 basic, e.g. `20261219T235914Z`) | Versioned, reviewable schema evolution; IDs don't collide across branches |
 
 **Stack:** Python 3.15, uv, httpx, psycopg 3, Alembic, pydantic, typer, pytest, ruff.
 
@@ -53,8 +54,9 @@ Each milestone = one branch + one PR into `main`. Each lists the Python ideas it
 - **Learn:** httpx, `json`, dicts/lists, comprehensions, f-strings, the REPL as a tool
 
 ### M2: Postgres and the first migration
-- Create the `weather` database and a role; `DATABASE_URL` in `.env` (never committed)
-- `alembic init`; migration 0001 creates schemas `bronze`, `silver`, `gold` and `bronze.raw_response`
+- `scripts/bootstrap_db.sh` (run once as a superuser) creates the `weather_etl` role and database;
+  `DATABASE_URL` in `.env` (never committed; `.env.example` is the template)
+- `alembic init`; the first migration creates schemas `bronze`, `silver`, `gold` and `bronze.raw_response`
   (`id`, `source`, `location_key`, `request_url`, `fetched_at`, `http_status`, `payload JSONB`)
 - Practice `alembic upgrade head` / `downgrade -1`
 - **Learn:** psycopg 3, connections and context managers (`with`), env-based config
@@ -73,7 +75,7 @@ Each milestone = one branch + one PR into `main`. Each lists the Python ideas it
 - Optional later: `weather-etl location add` using `stationinfo` for state/country.
 
 ### M5: `transform` → silver
-- Migration 0002: `silver.observation` with unique key `(location_id, observed_at, source)`
+- Migration: `silver.observation` with unique key `(location_id, observed_at, source)`
 - `AviationWeatherSource.parse()` → list of pydantic `Observation` models
 - Migration also creates `silver.location`, populated from each METAR's `lat`/`lon`/`elev`/`name` (upsert with `ON CONFLICT`)
 - Keep source units with unit-suffixed column names (`temp_c`, `wind_speed_kt`); conversions (`temp_f`) as generated columns; keep the raw METAR string
@@ -82,7 +84,7 @@ Each milestone = one branch + one PR into `main`. Each lists the Python ideas it
 - **Learn:** pydantic validation, `Optional`/`None` handling, pytest fixtures and parametrize
 
 ### M6: `aggregate` → gold
-- Migration 0003: `gold.hourly_summary` and `gold.daily_summary` views
+- Migration: `gold.hourly_summary` and `gold.daily_summary` views
   (min/max/avg temp, max gust, precip, observation count)
 - `weather-etl report --station KELN --days 7` prints a table
 - **Learn:** SQL window functions and `date_trunc`, formatting output, `datetime`/`zoneinfo`
