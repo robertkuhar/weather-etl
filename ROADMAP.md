@@ -12,8 +12,8 @@ code; Claude explains, reviews, and suggests.
 ## Status
 
 - **Done:** M0 (repo, tests, CI), M1 (API explored; a week of KELN data saved as a test fixture),
-  M2 (Postgres bootstrap, Alembic, bronze schema)
-- **Target for Monday 2026-12-21:** M3, M5 (with M4 folded in), M6, M7
+  M2 (Postgres bootstrap, Alembic, bronze schema), M3 (`weather-etl ingest` into bronze)
+- **Target for Monday 2026-12-21:** M5 (with M4 folded in), M6, M7
 - **After that:** M8 and the stretch ideas
 
 ---
@@ -63,7 +63,8 @@ Each milestone = one branch + one PR into `main`. Each lists the Python ideas it
 
 ### M3: `ingest` → bronze
 - `weather-etl ingest --station KELN [--station ...]`
-- Define a `WeatherSource` `Protocol`; implement `AviationWeatherSource.fetch()`
+- `sources/aviationweather.py`: `fetch_metars()` returns a source-neutral `RawResponse` for bronze
+  (a `WeatherSource` `Protocol` is deferred until `parse()` or a second source exists)
 - Timeouts, retries with backoff, logging instead of `print`
 - `--hours N` to backfill history (the API returned a full week for KELN)
 - Several stations: KELN plus nearby airports for comparisons in gold

@@ -1,7 +1,11 @@
-from weather_etl import main
+from typer.testing import CliRunner
+
+from weather_etl.cli import app
+
+runner = CliRunner()
 
 
-def test_main_prints_greeting(capsys):
-    main()
-    captured = capsys.readouterr()
-    assert captured.out == "Hello from weather-etl!\n"
+def test_help_lists_ingest():
+    result = runner.invoke(app, ["--help"])
+    assert result.exit_code == 0
+    assert "ingest" in result.output
