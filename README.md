@@ -64,8 +64,10 @@ curl -s -A "weather-etl/0.1.0 (https://github.com/robertkuhar/weather-etl)" \
 The project is built in milestones, one branch and pull request each.
 See [ROADMAP.md](ROADMAP.md) for the full plan.
 
-**Current:** M0 (repo, tests, CI), M1 (API exploration, test fixture) and M2 (Postgres
-bootstrap, Alembic migrations, bronze schema) are complete. Next is M3: ingesting into bronze.
+**Current:** M0 (repo, tests, CI), M1 (API exploration, test fixture), M2 (Postgres
+bootstrap, Alembic migrations, bronze schema) and M3 (`weather-etl ingest` into
+bronze.raw_response, with backfill and multiple stations) are complete.
+Next is M5 (with M4 folded in): transforming bronze into silver.
 
 ## Requirements
 
@@ -131,7 +133,9 @@ CI runs the same checks on every pull request and on every push to `main`.
 ## Run
 
 ```bash
-uv run weather-etl
+uv run weather-etl --help
+uv run weather-etl ingest                         # default stations, last 2 hours
+uv run weather-etl ingest -s KELN -s KYKM --hours 168   # backfill a week for two stations
 ```
 
 ## References
